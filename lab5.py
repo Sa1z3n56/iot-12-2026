@@ -1,5 +1,5 @@
 from enum import Enum
-from typing import List, Union
+from typing import List, Tuple, Union
 
 
 class PlanetType(Enum):
@@ -117,13 +117,24 @@ class Planet:
             f"Відстань від Сонця: {self._distance_from_sun:>6.1f} млн км"
         )
 
+    def __repr__(self) -> str:
+        return (
+            f"Planet(name={self._name!r}, planet_type={self._planet_type!r}, "
+            f"mass={self._mass!r}, orbital_velocity={self._orbital_velocity!r}, "
+            f"mean_temperature={self._mean_temperature!r}, length_of_day={self._length_of_day!r}, "
+            f"distance_from_sun={self._distance_from_sun!r})"
+        )
+
 
 class Planetary:
     """Клас, що представляє планетарну систему з набором планет."""
 
     def __init__(self, system_name: str, planets: List[Planet] | None = None) -> None:
-        self._system_name = system_name
-        self._planets: List[Planet] = list(planets) if planets else []
+        self.system_name = system_name
+        self._planets: List[Planet] = []
+        if planets is not None:
+            for planet in planets:
+                self.add_planet(planet)
 
     def __del__(self) -> None:
         if hasattr(self, "_system_name"):
@@ -143,7 +154,7 @@ class Planetary:
 
     @property
     def planets(self) -> List[Planet]:
-        return self._planets
+        return list(self._planets)
 
     def add_planet(self, planet: Planet) -> None:
         if not isinstance(planet, Planet):
@@ -167,12 +178,14 @@ class Planetary:
         for idx, planet in enumerate(self._planets, start=1):
             print(f"{idx}. {planet}")
 
+    def __repr__(self) -> str:
+        return f"Planetary(system_name={self._system_name!r}, planets={self._planets!r})"
+
     # --- Спеціальні методи за варіантом ---
 
-    def sort_by_length_of_day(self, reverse: bool = False) -> List[Planet]:
-        """Сортує планети системи за тривалістю світлового дня."""
+    def sort_by_length_of_day(self, reverse: bool = False) -> None:
+        """Сортує планети системи за тривалістю світлового дня на місці."""
         self._planets.sort(key=lambda planet: planet.length_of_day, reverse=reverse)
-        return self._planets
 
     @staticmethod
     def findDistanceBetween(planetA: Planet, planetB: Planet) -> float:
@@ -182,19 +195,22 @@ class Planetary:
         return abs(planetA.distance_from_sun - planetB.distance_from_sun)
 
     @staticmethod
-    def findAverageMass(*planets: Union[Planet, List[Planet]]) -> float:
+    def findAverageMass(*planets: Union[Planet, List[Planet], Tuple[Planet, ...]]) -> float:
         """
         Знаходить середню масу серед заданих планет (у кг).
-        Приймає як довільну кількість аргументів Planet, так і список планет.
+        Приймає як довільну кількість аргументів Planet, так і список/кортеж планет.
         """
         planet_list: List[Planet] = []
         for item in planets:
             if isinstance(item, (list, tuple)):
-                planet_list.extend(item)
+                for elem in item:
+                    if not isinstance(elem, Planet):
+                        raise TypeError("Усі елементи списку чи кортежу мають бути об'єктами класу Planet.")
+                    planet_list.append(elem)
             elif isinstance(item, Planet):
                 planet_list.append(item)
             else:
-                raise TypeError("Аргументи мають бути об'єктами Planet або списком Planet.")
+                raise TypeError("Аргументи мають бути об'єктами Planet або списком/кортежем Planet.")
 
         if not planet_list:
             raise ValueError("Не передано жодної планети для обчислення середньої маси.")
@@ -203,43 +219,50 @@ class Planetary:
         return total_mass / len(planet_list)
 
 
-def main() -> None:
-    # 1. Створення об'єктів класу Planet
-    mercury = Planet("Меркурій", PlanetType.TERRESTRIAL, 3.301e23, 47.36, 167.0, 4222.6, 57.9)
-    earth = Planet("Земля", PlanetType.TERRESTRIAL, 5.972e24, 29.78, 15.0, 24.0, 149.6)
-    mars = Planet("Марс", PlanetType.TERRESTRIAL, 6.417e23, 24.07, -65.0, 24.7, 227.9)
-    jupiter = Planet("Юпітер", PlanetType.JOVIAN, 1.898e27, 13.07, -110.0, 9.9, 778.5)
-    saturn = Planet("Сатурн", PlanetType.JOVIAN, 5.683e26, 9.68, -140.0, 10.7, 1433.5)
+def run_tests() -> None:
+    """Базові перевірки крайових випадків (edge cases)."""
+    # 1. Порожня система та очищення пробілів у назві
+    empty_sys = Planetary("  Порожня система  ")
+    assert empty_sys.system_name == "Порожня система"
+    assert empty_sys.planets == []
 
-    # 2. Створення об'єкта класу Planetary та додавання планет
-    solar_system = Planetary("Сонячна система", [mercury, earth, mars, jupiter])
-    solar_system.add_planet(saturn)
+    # Захист від мутації внутрішнього списку ззовні
+    external_ref = empty_sys.planets
+    external_ref.append("не планета")  # type: ignore
+    assert empty_sys.planets == []
 
-    # 3. Виведення початкового стану
-    solar_system.display_all()
+    # 2. Перевірка валідації в __init__ та сеттерах
+    try:
+        Planetary("   ")
+        assert False, "Мав спрацювати ValueError для порожньої назви системи"
+    except ValueError:
+        pass
 
-    # 4. Демонстрація роботи функцій доступу (getters / setters)
-    print("\n--- Перевірка функцій доступу ---")
-    print(f"Поточна середня температура Марса: {mars.mean_temperature} °C")
-    mars.mean_temperature = -63.0
-    print(f"Оновлена середня температура Марса: {mars.mean_temperature} °C")
+    try:
+        Planetary("Тест", ["не планета"])  # type: ignore
+        assert False, "Мав спрацювати TypeError для невалідного об'єкта в списку"
+    except TypeError:
+        pass
 
-    # 5. Сортування за довжиною світлового дня
-    print("\n--- Сортування планет за тривалістю дня (за зростанням) ---")
-    solar_system.sort_by_length_of_day()
-    solar_system.display_all()
+    p1 = Planet("Альфа", PlanetType.TERRESTRIAL, 10.0, 20.0, 15.0, 24.0, 100.0)
+    p2 = Planet("Бета", PlanetType.JOVIAN, 30.0, 10.0, -50.0, 24.0, 300.0)
+    p3 = Planet("Гамма", PlanetType.TERRESTRIAL, 20.0, 15.0, 0.0, 12.0, 200.0)
 
-    # 6. Обчислення відстані між двома планетами
-    dist_earth_mars = Planetary.findDistanceBetween(earth, mars)
-    print(f"\nСередня відстань між орбітами Землі та Марса: {dist_earth_mars:.1f} млн км")
+    try:
+        p1.mass = -5
+        assert False, "Мав спрацювати ValueError для від'ємної маси"
+    except ValueError:
+        pass
 
-    # 7. Обчислення середньої маси заданих планет
-    avg_terrestrial_mass = Planetary.findAverageMass(mercury, earth, mars)
-    avg_all_mass = Planetary.findAverageMass(solar_system.planets)
+    # 3. Змішані форми аргументів та валідація елементів у findAverageMass
+    assert Planetary.findAverageMass(p1, [p2, p3]) == 20.0
+    try:
+        Planetary.findAverageMass(p1, [1, 2])  # type: ignore
+        assert False, "Мав спрацювати TypeError для [1, 2]"
+    except TypeError:
+        pass
 
-    print(f"Середня маса планет земної групи (Меркурій, Земля, Марс): {avg_terrestrial_mass:.3e} кг")
-    print(f"Середня маса всіх планет у системі: {avg_all_mass:.3e} кг\n")
-
-
-if __name__ == "__main__":
-    main()
+    # 4. Стабільність та напрямок сортування
+    sys = Planetary("Тестова", [p1, p2, p3])
+    sys.sort_by_length_of_day()
+    # p3 має день
